@@ -1,0 +1,464 @@
+{
+ "_comment": "Single source for the checklist: plain-language wording AND thresholds. Edit here; no re-run of an analysis is needed for wording. rule.kind: higher_better (green if value >= green, amber if >= amber, else red), lower_better (green if value <= green, amber if <= amber, else red), calc_flag (colour comes from calc.py's rulebook), special (computed in checklist.py).",
+ "items": [
+  {
+   "id": "profitability",
+   "group": "Mandatory",
+   "gate": true,
+   "title": "Is the company profitable?",
+   "what": "Whether the company made a profit after tax in each of its last three full financial years.",
+   "why": "A company that has never made money is a bigger gamble. Many investors only apply to profitable IPOs.",
+   "green": "Profit in all three years.",
+   "amber": "Profit in the latest year, but a loss in an earlier year.",
+   "red": "A loss in the latest full year.",
+   "rule": {
+    "kind": "special"
+   }
+  },
+  {
+   "id": "revenue_growth",
+   "group": "Mandatory",
+   "title": "How fast are sales growing?",
+   "what": "How much higher the company's sales (revenue) were in the latest full year than the year before.",
+   "why": "Fast, steady growth is what justifies a high price. Slow growth makes a high price hard to defend.",
+   "green": "Sales grew 25% or more.",
+   "amber": "Sales grew between 10% and 25%.",
+   "red": "Sales grew less than 10% (or fell).",
+   "source": {
+    "ratio": "Revenue growth (12-month periods only)"
+   },
+   "rule": {
+    "kind": "higher_better",
+    "green": 0.25,
+    "amber": 0.1
+   },
+   "format": "percent"
+  },
+  {
+   "id": "ebitda_trend",
+   "group": "Financial",
+   "title": "Did profit margins jump just before the IPO?",
+   "what": "The operating margin (EBITDA margin) is the share of each rupee of sales left after running costs. This checks how much it rose in the latest year.",
+   "why": "A sudden jump in the year or two before an IPO can mean the books are being made to look good. Steady change is more trustworthy.",
+   "green": "Margin moved by 8 percentage points or less.",
+   "amber": "Margin jumped by more than 8 percentage points in the latest year.",
+   "red": "",
+   "rule": {
+    "kind": "special",
+    "amber_pp": 0.08
+   },
+   "format": "pp"
+  },
+  {
+   "id": "margin_gap",
+   "group": "Financial",
+   "title": "Does profit after tax keep up with operating profit?",
+   "what": "The gap between the operating margin (EBITDA) and the final profit margin (PAT).",
+   "why": "A very wide gap means interest, depreciation or tax is eating most of the operating profit.",
+   "green": "Gap of 15 percentage points or less.",
+   "amber": "Gap of more than 15 percentage points.",
+   "red": "",
+   "rule": {
+    "kind": "special",
+    "amber_pp": 0.15
+   },
+   "format": "pp"
+  },
+  {
+   "id": "other_income",
+   "group": "Financial",
+   "title": "How much of profit is not from the main business?",
+   "what": "Other income (interest, one-off gains) as a share of profit before tax.",
+   "why": "Profit that comes from side income, not from selling the company's products, may not repeat.",
+   "green": "10% or less of profit.",
+   "amber": "10% to 25% of profit.",
+   "red": "More than 25% of profit.",
+   "source": {
+    "ratio": "Other income / PBT"
+   },
+   "rule": {
+    "kind": "calc_flag"
+   },
+   "format": "percent"
+  },
+  {
+   "id": "debt_equity",
+   "group": "Financial",
+   "title": "How much does the company owe compared with what it owns?",
+   "what": "Debt divided by net worth (the owners' money in the business).",
+   "why": "A lot of debt makes a company fragile if sales slow down, because the interest still has to be paid.",
+   "green": "Debt is at most 2 times net worth.",
+   "amber": "Between 2 and 3 times.",
+   "red": "More than 3 times.",
+   "source": {
+    "ratio": "Debt / equity"
+   },
+   "rule": {
+    "kind": "calc_flag"
+   },
+   "format": "x"
+  },
+  {
+   "id": "net_debt_ebitda",
+   "group": "Financial",
+   "title": "How many years of operating profit to clear the debt?",
+   "what": "Net debt (including lease and debt-like items) divided by yearly operating profit (EBITDA).",
+   "why": "It shows how long the business would take to repay its borrowings from its own earnings.",
+   "green": "2 years of profit or less.",
+   "amber": "2 to 3 years.",
+   "red": "More than 3 years.",
+   "source": {
+    "ratio": "Adjusted net debt / EBITDA"
+   },
+   "rule": {
+    "kind": "calc_flag"
+   },
+   "format": "x"
+  },
+  {
+   "id": "interest_cover",
+   "group": "Financial",
+   "title": "Can the company comfortably pay its interest?",
+   "what": "Operating profit (before interest and tax) divided by the interest it pays.",
+   "why": "A low number means little room for error: a small drop in profit could make interest hard to pay.",
+   "green": "3 times or more.",
+   "amber": "2 to 3 times.",
+   "red": "Less than 2 times.",
+   "source": {
+    "ratio": "Interest cover (EBIT / finance cost)"
+   },
+   "rule": {
+    "kind": "calc_flag"
+   },
+   "format": "x"
+  },
+  {
+   "id": "roe",
+   "group": "Financial",
+   "title": "How well does the company use its owners' money?",
+   "what": "Return on equity (ROE): profit after tax divided by the owners' money in the business.",
+   "why": "It shows how much profit each rupee of shareholders' money earns. Higher is better, up to a point.",
+   "green": "15% or more.",
+   "amber": "10% to 15%.",
+   "red": "Below 10%.",
+   "source": {
+    "ratio": "ROE (year-end equity)"
+   },
+   "rule": {
+    "kind": "higher_better",
+    "green": 0.15,
+    "amber": 0.1
+   },
+   "format": "percent"
+  },
+  {
+   "id": "roce",
+   "group": "Financial",
+   "title": "How well does the company use all its capital?",
+   "what": "Return on capital employed (ROCE): operating profit divided by owners' money plus debt.",
+   "why": "It shows how well the company turns everything invested in it, borrowed or owned, into profit.",
+   "green": "20% or more.",
+   "amber": "12% to 20%.",
+   "red": "Below 12%.",
+   "source": {
+    "ratio": "ROCE (EBIT / (net worth + debt), year-end)"
+   },
+   "rule": {
+    "kind": "higher_better",
+    "green": 0.2,
+    "amber": 0.12
+   },
+   "format": "percent"
+  },
+  {
+   "id": "dso",
+   "group": "Efficiency",
+   "title": "How long do customers take to pay?",
+   "what": "Days sales outstanding (DSO): the average number of days between a sale and getting paid.",
+   "why": "Long waits tie up cash. Rising waits can also mean sales that customers are slow or unable to pay for.",
+   "green": "45 days or less.",
+   "amber": "45 to 90 days.",
+   "red": "More than 90 days.",
+   "source": {
+    "ratio": "DSO (days, period-adjusted)"
+   },
+   "rule": {
+    "kind": "lower_better",
+    "green": 45,
+    "amber": 90
+   },
+   "format": "days",
+   "caveat": "Fine for manufacturers and consumer businesses; hospitals, contractors and some others naturally wait longer."
+  },
+  {
+   "id": "receivables_share",
+   "group": "Efficiency",
+   "title": "How much of a year's sales is still unpaid?",
+   "what": "Trade receivables (money owed by customers) as a share of yearly sales.",
+   "why": "A high share means a lot of sales have not turned into cash yet.",
+   "green": "15% or less.",
+   "amber": "15% to 30%.",
+   "red": "More than 30%.",
+   "source": {
+    "ratio": "Trade receivables / revenue"
+   },
+   "rule": {
+    "kind": "lower_better",
+    "green": 0.15,
+    "amber": 0.3
+   },
+   "format": "percent",
+   "caveat": "Same caveat as the days measure: some industries are paid slowly by nature."
+  },
+  {
+   "id": "cfo_pat",
+   "group": "Forensic",
+   "title": "Is the profit backed by real cash?",
+   "what": "Cash generated by operations divided by profit after tax.",
+   "why": "Profit on paper is only worth something if it turns into cash. A low number is the classic warning sign for aggressive accounting.",
+   "green": "0.8 or more: most profit arrived as cash.",
+   "amber": "0.5 to 0.8.",
+   "red": "Below 0.5: less than half of the profit was real cash.",
+   "source": {
+    "ratio": "CFO / PAT"
+   },
+   "rule": {
+    "kind": "calc_flag"
+   },
+   "format": "x"
+  },
+  {
+   "id": "free_cash_flow",
+   "group": "Forensic",
+   "title": "Is there cash left after investing in the business?",
+   "what": "Operating cash flow minus spending on factories, equipment and similar (capex).",
+   "why": "A company that keeps spending more cash than it earns must keep raising money, from banks or from you.",
+   "green": "Positive.",
+   "amber": "Negative in the latest year.",
+   "red": "",
+   "source": {
+    "ratio": "Free cash flow (CFO - capex)"
+   },
+   "rule": {
+    "kind": "calc_flag"
+   },
+   "format": "money"
+  },
+  {
+   "id": "cash_tax",
+   "group": "Forensic",
+   "title": "Is the company paying real tax?",
+   "what": "Tax actually paid for the year divided by profit before tax.",
+   "why": "Very little cash tax on large profits can mean the profits are not what they seem, or that tax breaks are about to end.",
+   "green": "5% or more.",
+   "amber": "Under 5%.",
+   "red": "",
+   "source": {
+    "ratio": "Current (cash) tax / PBT"
+   },
+   "rule": {
+    "kind": "calc_flag"
+   },
+   "format": "percent"
+  },
+  {
+   "id": "litigation",
+   "group": "IPO risks",
+   "title": "Are there serious court cases against the people running it?",
+   "what": "The prospectus's summary table of pending cases by and against the company, its subsidiaries, promoters and directors.",
+   "why": "Criminal or regulatory cases against the people in charge are a warning about how the company is run. Tax and civil disputes are common and matter less.",
+   "green": "No criminal or regulatory cases against the company, promoters or directors.",
+   "amber": "Criminal or regulatory cases against the company or its subsidiaries.",
+   "red": "Any criminal, regulatory or SEBI case against a promoter or director.",
+   "caveat": "A case is an allegation, not a verdict. The quoted page lists what each case is about.",
+   "rule": {
+    "kind": "text"
+   }
+  },
+  {
+   "id": "sebi_actions",
+   "group": "IPO risks",
+   "title": "Has SEBI or a stock exchange acted against the promoters?",
+   "what": "Disciplinary actions, including penalties, by SEBI or the stock exchanges against the promoters in the last five years.",
+   "why": "The market regulator punishing the promoters before is a direct sign of how they treat shareholders.",
+   "green": "None in the last five years.",
+   "amber": "",
+   "red": "One or more actions.",
+   "rule": {
+    "kind": "text"
+   }
+  },
+  {
+   "id": "wilful_defaulter",
+   "group": "Governance",
+   "title": "Has anyone in charge been named a wilful defaulter?",
+   "what": "Whether the company, its promoters or directors were declared a wilful defaulter (could repay a loan but chose not to) or a fraudulent borrower.",
+   "why": "A promoter who walked away from a loan they could repay may treat shareholders the same way.",
+   "green": "The prospectus states none of them has been.",
+   "amber": "",
+   "red": "The prospectus says one of them was.",
+   "rule": {
+    "kind": "text"
+   }
+  },
+  {
+   "id": "customer_concentration",
+   "group": "IPO risks",
+   "title": "Does it depend on a few customers?",
+   "what": "The share of revenue from the largest customer and from the top 5 or top 10 customers, as the prospectus states it.",
+   "why": "If one big customer leaves, a company that depends on it can lose a large part of its sales overnight.",
+   "green": "Largest customer 20% or less, top 5 50% or less, top 10 60% or less.",
+   "amber": "Largest customer over 20%, or top 10 over 60%.",
+   "red": "Top 5 (or fewer) customers over 50%.",
+   "caveat": "Some businesses, such as suppliers to carmakers, always have a few large customers. Long contracts lower the risk.",
+   "rule": {
+    "kind": "text"
+   }
+  },
+  {
+   "id": "auditor_remarks",
+   "group": "Forensic",
+   "title": "Did the auditor raise a flag?",
+   "what": "Whether the auditor qualified the accounts or doubted the company can carry on, and whether the auditor changed in the last three years.",
+   "why": "Auditors rarely qualify accounts. A change of auditor just before an IPO, without a clear reason, is a classic warning sign.",
+   "green": "No qualified opinion and no change of auditor.",
+   "amber": "Auditor changed in the last three years.",
+   "red": "Qualified or adverse opinion, disclaimer, or doubt about the company continuing.",
+   "rule": {
+    "kind": "text"
+   }
+  },
+  {
+   "id": "key_management",
+   "group": "Governance",
+   "title": "Does it depend on one or two people?",
+   "what": "Whether the business relies on the promoters or a few managers, and whether there is a succession plan.",
+   "why": "If a key person leaves or falls ill, a small company can struggle.",
+   "green": "",
+   "amber": "",
+   "red": "",
+   "rule": {
+    "kind": "read"
+   }
+  },
+  {
+   "id": "industry_growth",
+   "group": "Industry",
+   "title": "How fast is the industry growing?",
+   "what": "The industry growth rate (CAGR) the prospectus quotes.",
+   "why": "Growth figures usually come from a report the company paid for, so read who wrote it.",
+   "green": "",
+   "amber": "",
+   "red": "",
+   "rule": {
+    "kind": "read"
+   }
+  },
+  {
+   "id": "market_position",
+   "group": "Industry",
+   "title": "How big is it in its market?",
+   "what": "Its market share and rank among competitors.",
+   "why": "Market leaders usually have more pricing power.",
+   "green": "",
+   "amber": "",
+   "red": "",
+   "rule": {
+    "kind": "read"
+   }
+  },
+  {
+   "id": "competition",
+   "group": "Industry",
+   "title": "Who are its competitors?",
+   "what": "The listed competitors and how the company compares.",
+   "why": "Compare its margins and valuation with these peers.",
+   "green": "",
+   "amber": "",
+   "red": "",
+   "rule": {
+    "kind": "read"
+   }
+  },
+  {
+   "id": "government_policy",
+   "group": "Industry",
+   "title": "Does it depend on government policy?",
+   "what": "Subsidies, incentives or rules the business relies on.",
+   "why": "A policy change can hit revenue quickly.",
+   "green": "",
+   "amber": "",
+   "red": "",
+   "rule": {
+    "kind": "read"
+   }
+  },
+  {
+   "id": "moat",
+   "group": "IPO risks",
+   "title": "What protects it from competitors?",
+   "what": "Licences, patents, entry barriers or long contracts.",
+   "why": "Without a moat, profits get competed away.",
+   "green": "",
+   "amber": "",
+   "red": "",
+   "rule": {
+    "kind": "read"
+   }
+  },
+  {
+   "id": "volume_vs_price",
+   "group": "Forensic",
+   "title": "Is growth from selling more or charging more?",
+   "what": "Whether revenue grew from higher volumes or higher prices.",
+   "why": "Growth from price rises alone is harder to repeat.",
+   "green": "",
+   "amber": "",
+   "red": "",
+   "rule": {
+    "kind": "read"
+   }
+  },
+  {
+   "id": "use_of_proceeds",
+   "group": "Promoter & offer",
+   "title": "What will the company spend the new money on?",
+   "what": "The objects of the offer: how the money from the fresh issue is split between repaying debt, new plants, working capital and so on.",
+   "why": "Specific uses such as a new plant can grow the business. Vague uses, or money going back to the promoters, are warning signs.",
+   "green": "Every named use is specific.",
+   "amber": "Part of it is for acquisitions not yet identified.",
+   "red": "Part of it repays loans from the promoters or their related parties.",
+   "caveat": "General corporate purposes (up to 25% by SEBI rules) are not fixed until the price is set.",
+   "rule": {
+    "kind": "text"
+   }
+  },
+  {
+   "id": "offer_split",
+   "group": "Promoter & offer",
+   "title": "How much goes to the company and how much to sellers?",
+   "what": "The fresh issue (new shares: the money goes to the company) against the offer for sale (existing owners sell: the money goes to them).",
+   "why": "An IPO that is mostly an offer for sale is the existing owners cashing out. That is common and not bad in itself, but the company does not get that money.",
+   "green": "",
+   "amber": "",
+   "red": "",
+   "rule": {
+    "kind": "info"
+   }
+  },
+  {
+   "id": "promoter_holding",
+   "group": "Governance",
+   "title": "How much will the promoters still own?",
+   "what": "The promoter group's stake after the IPO: their stake today, diluted by the new shares and reduced by any shares they sell.",
+   "why": "Promoters who keep a large stake have their own money riding on the company.",
+   "green": "30% or more after the IPO.",
+   "amber": "Under 30% after the IPO.",
+   "red": "",
+   "caveat": "A range means it depends on how many of the shares for sale are the promoters'. Professionally run companies with no promoter are not judged.",
+   "rule": {
+    "kind": "text"
+   }
+  }
+ ]
+}

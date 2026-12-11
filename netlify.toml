@@ -1,0 +1,12 @@
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = "dist"
+
+# Send the dashboard's /api calls to the Python backend on Render.
+# Replace YOUR-RENDER-URL with the address Render gives you (e.g. ipo-ai-api-abcd.onrender.com).
+[[redirects]]
+  from = "/api/*"
+  to = "https://YOUR-RENDER-URL/api/:splat"
+  status = 200
+  force = true

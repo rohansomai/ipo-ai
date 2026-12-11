@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "frontend-design": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "netlify-deploy": {
+      "commit": "49f948faa9258a0c61caceaf225e179651397431",
+      "computedHash": "ae7aa1d047eb76d9cfef39ba6770ba3d2256299afc75a8b6578823604900341e",
+      "skillPath": "skills/.curated/netlify-deploy/SKILL.md",
+      "source": "openai/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
