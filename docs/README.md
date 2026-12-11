@@ -36,7 +36,7 @@ Wrong or stale behaviour:
 - Planner extra-lots path for undersubscribed Retail is unreachable from `/api/plan` (04 §15).
 - Closing day counts as final from midnight using partial figures (04 §15).
 - `save_settings` overwrites `settings.json` and can erase a `thresholds` override (04 §15).
-- `render.yaml` lacks `IPO_PUBLIC_MODE`; `netlify.toml` still has a placeholder URL (05 §7).
+- `netlify.toml` still has a placeholder URL (05 §7). (`render.yaml` now sets `IPO_PUBLIC_MODE=1`, fixed 11 Dec 2026.)
 - `PoliteClient` sleeps 8 s inside the global lock after the last failed attempt (01 §9).
 
 Gaps: no tests for WACA, pledge, contingent liabilities, ESOP, the five-closest-peer cut, the 730-day cash-cycle filter, performance flags, or the routes `/api/plan`, `/signal`, `/report`, settings PUT; no frontend tests.

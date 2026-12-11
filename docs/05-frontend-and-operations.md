@@ -397,7 +397,7 @@ These are facts about the code as it stands, not changes made.
 - `Modal` and `peek` (ui.jsx, api.js) and `GLOSSARY.verified` / `GLOSSARY.status` are defined but not used by the files read.
 - `Detail.jsx` also keeps `const tabs = TABS` (an alias, no per-status tab hiding).
 - The Settings page is not in the main navigation.
-- `render.yaml` sets `IPO_NO_ANALYSIS` but not `IPO_PUBLIC_MODE`, so a Render deployment as written runs in personal mode and would show the verdict. Set `IPO_PUBLIC_MODE=1` there if that is not intended (the verdict is "switched off in public mode until a legal opinion is in").
+- ~~`render.yaml` did not set `IPO_PUBLIC_MODE`~~ Fixed 11 Dec 2026: `render.yaml` now sets `IPO_PUBLIC_MODE=1`, so a Render deployment hides the verdict. (Original note: set it if that is not intended (the verdict is "switched off in public mode until a legal opinion is in").)
 - `netlify.toml` still contains the placeholder `YOUR-RENDER-URL`; and `/api/refresh` is local-only, so on Netlify the status pill is a non-clickable label.
 - `.claude/launch.json` runs the API on port 8000 only (no frontend, no `--reload`); port 8011 for dev preview is a convention, not configured anywhere.
 - `backend/requirements.txt` has no pytest and no OCR packages; README's one-time install line adds them separately.
