@@ -4,6 +4,7 @@ export function parse() {
   const [a, b, c] = location.hash.replace(/^#\/?/, '').split('/')
   if (a === 'ipo' && b) return { page: 'ipo', symbol: decodeURIComponent(b).toUpperCase(), tab: c || 'overview' }
   if (a === 'watchlist') return { page: 'watchlist' }
+  if (a === 'pipeline') return { page: 'pipeline', symbol: b ? decodeURIComponent(b).toUpperCase() : null }
   if (a === 'settings') return { page: 'settings' }
   if (a === 'history') return { page: 'history' }
   if (a === 'plan') return { page: 'plan' }

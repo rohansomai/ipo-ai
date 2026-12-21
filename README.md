@@ -75,7 +75,7 @@ Start at [docs/README.md](docs/README.md). The five guides cover architecture an
 
 ## Data sources and limits
 
-Prospectus data is read from public SEBI and exchange documents. Peer prices are delayed Yahoo Finance quotes. Grey-market data is not used. Parsing prospectuses is hard, so each reader is hand-checked against printed pages and hides what it cannot read. Respect the terms of the sites the collectors use, and keep the request pace polite.
+Prospectus data is read from public SEBI and exchange documents. Peer prices are delayed Yahoo Finance quotes. Grey-market premium, when you type one in, is shown as an unofficial figure for information only and is never used in any check, signal, plan or verdict. Parsing prospectuses is hard, so each reader is hand-checked against printed pages and hides what it cannot read. Respect the terms of the sites the collectors use, and keep the request pace polite.
 
 ## Status
 

@@ -3,6 +3,7 @@ import { hrefIpo } from '../lib/router.js'
 import { toast, toggleWatch, useWatchlist } from '../lib/store.js'
 import { day, inr, priceBand, shortDay, timing } from '../lib/util.js'
 import { Avatar, Icon, StatusPill } from './ui.jsx'
+import { GmpTag } from './Gmp.jsx'
 
 export const SUB_LABEL = { retail: 'Retail', snii: 'Small NII', bnii: 'Big NII', qib: 'Institutions', shareholder: 'Shareholders', employee: 'Employees', policyholder: 'Policyholders', total: 'Total' }
 
@@ -69,7 +70,7 @@ function Row({ ipo }) {
   return (
     <tr onClick={() => { location.hash = hrefIpo(ipo.symbol) }} onMouseEnter={() => prefetch(`/api/ipos/${ipo.symbol}`)}>
       <td className="co">
-        <a href={hrefIpo(ipo.symbol)} onClick={(e) => e.stopPropagation()}><Avatar name={ipo.company} size={32} /><span><b>{ipo.company}</b><small>{ipo.symbol}</small></span></a>
+        <a href={hrefIpo(ipo.symbol)} onClick={(e) => e.stopPropagation()}><Avatar name={ipo.company} size={32} /><span><b>{ipo.company}</b><small>{ipo.symbol}</small>{ipo.gmp && <GmpTag g={ipo.gmp} />}</span></a>
       </td>
       <td><span className={'when' + (t.urgent ? ' urgent' : '')}>{t.text}</span></td>
       <td className="num">{priceBand(ipo)}</td>
@@ -113,6 +114,7 @@ export default function IpoCard({ ipo }) {
         <StatusPill ipo={ipo} />
         <span className={'when' + (t.urgent ? ' urgent' : '')}>{t.text}</span>
       </div>
+      {ipo.gmp && <div className="card-gmp"><GmpTag g={ipo.gmp} /></div>}
       <dl className="facts">
         <div><dt>Price band</dt><dd>{priceBand(ipo)}</dd></div>
         <div><dt>1 lot</dt><dd>{ipo.min_application_amount ? inr(ipo.min_application_amount) : '—'}</dd></div>

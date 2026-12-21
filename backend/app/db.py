@@ -163,6 +163,12 @@ CREATE TABLE IF NOT EXISTS news_item (               -- headlines only, with sou
 );
 CREATE TABLE IF NOT EXISTS news_fetch (symbol TEXT PRIMARY KEY, fetched_at TEXT NOT NULL, ok INTEGER NOT NULL, message TEXT, feed TEXT);
 
+CREATE TABLE IF NOT EXISTS gmp_obs (                  -- unofficial grey-market premium readings typed in by the owner (engines/gmp.py); information only
+  id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT NOT NULL, gmp_rs REAL NOT NULL, source TEXT NOT NULL,
+  observed_at TEXT NOT NULL, entered_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_gmp_obs ON gmp_obs(symbol, observed_at);
+
 CREATE TABLE IF NOT EXISTS verdict_log (             -- the verdict as it stood, written when it changes, with the flags that fired
   id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT NOT NULL, logged_at TEXT NOT NULL, headline TEXT NOT NULL,
   long_view TEXT, listing_view TEXT, coverage INTEGER, fired_json TEXT
@@ -184,6 +190,8 @@ def _add_columns(conn):
     have = {r[1] for r in conn.execute("PRAGMA table_info(analysis_run)")}
     if "sector" not in have:
         conn.execute("ALTER TABLE analysis_run ADD COLUMN sector TEXT")
+    if "stages_json" not in have:
+        conn.execute("ALTER TABLE analysis_run ADD COLUMN stages_json TEXT")
     if "data_json" not in {r[1] for r in conn.execute("PRAGMA table_info(text_check)")}:
         conn.execute("ALTER TABLE text_check ADD COLUMN data_json TEXT")
 

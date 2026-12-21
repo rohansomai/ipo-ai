@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import AnalysisWait from './AnalysisWait.jsx'
 import { ErrorBox, Icon, Skeleton } from './ui.jsx'
 import { useApi } from '../lib/api.js'
 import { hrefIpo } from '../lib/router.js'
@@ -80,6 +81,7 @@ export function ReportBlock({ symbol }) {
   const L = r.lists
   return (
     <>
+      <AnalysisWait symbol={symbol} />
       <VerdictBlock v={r.verdict} note={r.verdict_note} />
       <Chips sections={r.sections} symbol={symbol} />
       <div className="rp-lists">

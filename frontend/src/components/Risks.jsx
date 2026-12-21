@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import AnalysisWait from './AnalysisWait.jsx'
 import { ErrorBox, Skeleton } from './ui.jsx'
 import { useApi } from '../lib/api.js'
 
@@ -87,7 +88,7 @@ export function RisksBlock({ symbol }) {
   const [n, setN] = useState(STEP)
   if (error && !r) return <ErrorBox onRetry={retry} />
   if (!r) return <Skeleton h={260} />
-  if (!r.available) return <><p className="muted">{r.reason}</p><RiskExtras extra={r.extra} /></>
+  if (!r.available) return <><AnalysisWait symbol={symbol} reason={r.reason} /><RiskExtras extra={r.extra} /></>
 
   const cats = Object.entries(r.by_category).sort((a, b) => b[1] - a[1])
   const top = cats[0]?.[1] || 1

@@ -7,6 +7,8 @@ import { FinancialsBlock, TechnicalsBlock, ValuationBlock } from '../components/
 import { Avatar, Empty, ErrorBox, Icon, Skeleton, StatusPill, Tip } from '../components/ui.jsx'
 import { useApi } from '../lib/api.js'
 import { GLOSSARY } from '../glossary.js'
+import AnalysisWait from '../components/AnalysisWait.jsx'
+import GmpCard, { GmpTag } from '../components/Gmp.jsx'
 import { go, hrefIpo } from '../lib/router.js'
 import { toast, toggleWatch } from '../lib/store.js'
 import {
@@ -117,6 +119,7 @@ function OddsBlock({ symbol, accounts, setAccounts, summary }) {
             </div>
             <div className="odds-big">{c.kind === 'full' ? '~100%' : range(c.p_accounts_low, c.p_accounts_high)}</div>
             <RangeBar lo={c.p_accounts_low} hi={c.p_accounts_high} full={c.kind === 'full'} />
+            {c.one_in && <p className="odds-ratio" title="The chance of one application, counted out. It stays the same however many applications are made; more accounts only mean more tries.">{c.one_in}</p>}
             <div className="odds-meta">
               <span>{kindLabel(c)}</span>
               <span>{inr(c.amount_blocked)} blocked · {plural(c.lots_applied, 'lot')}</span>
@@ -135,6 +138,7 @@ function OddsBlock({ symbol, accounts, setAccounts, summary }) {
                   {c.assumed_avg_lots && ` Assumed ${c.assumed_avg_lots[0]}–${c.assumed_avg_lots[1]} lots per application, roughly ${c.applications_est[0].toLocaleString('en-IN')}–${c.applications_est[1].toLocaleString('en-IN')} applications.`}</li>
               ))}
             </ul>
+            <p>The line under each range counts the same chance out for one application (for example 1 in 4). It does not change with the number of accounts; more accounts only mean more tries, which is what the big range above shows.</p>
             <p>Price used: {inr(o.price_used)} (top of the band). {o.scope_note}</p>
           </details>
           <p className="fine">{o.disclaimer} Figures as of {istTime(o.observed_at)}; the last day can change them a lot.</p>
@@ -253,7 +257,7 @@ function HealthBlock({ symbol, summary }) {
   const [filter, setFilter] = useState('All')
   if (error && !a) return <ErrorBox onRetry={retry} />
   if (!a) return <Skeleton h={summary ? 120 : 320} />
-  if (!a.available) return <p className="muted">{a.reason}</p>
+  if (!a.available) return <AnalysisWait symbol={symbol} reason={a.reason} />
   const s = a.checklist.score
   const items = a.checklist.items
   if (summary) {
@@ -422,10 +426,11 @@ export default function Detail({ route }) {
         </div>
       </header>
 
-      <div className="keybar">
+      <div className={'keybar' + (i.gmp ? ' has-gmp' : '')}>
         <div><span>Price band</span><b>{priceBand(i)}</b></div>
         <div><span>1 lot ({i.lot_size ? i.lot_size + ' shares' : '—'})</span><b>{inr(i.min_application_amount)}</b></div>
         <div><span>Max retail bid</span><b>{i.retail_max_lots ? `${i.retail_max_lots} lots` : '—'}</b></div>
+        {i.gmp && <div className="kb-gmp"><span>Grey market <em>unofficial</em></span><b className={i.gmp.gmp_rs < 0 ? 'neg' : ''}>{i.gmp.pct_of_cap != null ? <>{i.gmp.pct_of_cap > 0 ? '+' : i.gmp.pct_of_cap < 0 ? '−' : ''}{Math.abs(i.gmp.pct_of_cap)}%<small>{i.gmp.gmp_rs > 0 ? '+' : i.gmp.gmp_rs < 0 ? '−' : ''}{inr(Math.abs(i.gmp.gmp_rs))}</small></> : <>{i.gmp.gmp_rs > 0 ? '+' : i.gmp.gmp_rs < 0 ? '−' : ''}{inr(Math.abs(i.gmp.gmp_rs))}</>}</b></div>}
         <div className={t.urgent ? 'urgent' : ''}><span>{{ upcoming: 'Opens', open: 'Closes', closed: 'Lists', listed: 'Listed' }[i.status]}</span><b>{t.text.replace(/^(Opens|Closes|Lists|Listed)\s*/i, '') || t.text}</b></div>
       </div>
 
@@ -450,6 +455,7 @@ export default function Detail({ route }) {
                 </Card>
               )}
               {i.status === 'listed' && <Card title="Subscription at close"><SubscriptionBlock symbol={i.symbol} status="listed" /></Card>}
+              <GmpCard symbol={i.symbol} />
               <Card title="The deal in plain terms">
                 <dl className="terms">
                   <div><dt><Tip text={GLOSSARY.priceBand}>Price band</Tip></dt><dd>{priceBand(i)}</dd></div>

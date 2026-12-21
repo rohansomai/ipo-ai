@@ -62,3 +62,19 @@ def test_shareholder_quota_is_a_separate_lottery_from_retail():
     assert sh["category"] == "shareholder" and sh["kind"] == "lottery" and sh["p_high"] > retail["p_high"]
     assert sh["with_retail_high"] == pytest.approx(1 - (1 - sh["p_high"]) * (1 - retail["p_high"]))
     assert "separate draw" in sh["note"]
+
+
+def test_ratio_text_says_the_per_application_chance_in_plain_counts():
+    from engines.odds import ratio_text
+    assert ratio_text(0.25, 0.25) == "About 1 in 4 applications gets shares"
+    assert ratio_text(0.055, 0.08) == "About 1 in 13 to 1 in 18 applications gets shares"
+    assert ratio_text(0.63, 0.70) == "About 6 to 7 in every 10 applications get shares"
+    assert ratio_text(1.0, 1.0) == "Every application gets shares"
+    assert ratio_text(None, None) is None
+
+
+def test_ratio_does_not_change_with_the_number_of_accounts():
+    from engines.odds import compute_odds
+    sub = {"retail": (3_500_000, 70_000_000)}
+    one, four = compute_odds(sub, 30, 500, accounts=1)[0], compute_odds(sub, 30, 500, accounts=4)[0]
+    assert one["one_in"] == four["one_in"] and one["p_accounts_low"] != four["p_accounts_low"]

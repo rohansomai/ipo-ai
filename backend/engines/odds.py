@@ -37,6 +37,26 @@ def at_least_one(p, accounts):
     return 1 - (1 - p) ** accounts
 
 
+def _half_up(x):
+    return int(x + 0.5)
+
+
+def ratio_text(p_low, p_high):
+    """The same per-application chance as plain counting: 'about 1 in 4' or '6 to 7 in every 10'. One application, however many are made
+    (more accounts are simply more tries; this line never changes with them). Chances up to 50% read as 1 in N, above that as N in every 10."""
+    if p_low is None or p_high is None or p_high <= 0:
+        return None
+    if p_low >= 0.995:
+        return "Every application gets shares"
+    if p_high <= 0.5:
+        lo, hi = _half_up(1 / p_high), _half_up(1 / max(p_low, 1e-9))
+        return f"About 1 in {lo} applications gets shares" if lo == hi else f"About 1 in {lo} to 1 in {hi} applications gets shares"
+    lo, hi = _half_up(10 * p_low), _half_up(10 * p_high)
+    if hi >= 10:
+        return "Almost every application gets shares" if lo >= 10 else f"About {lo} to nearly 10 in every 10 applications get shares"
+    return f"About {lo} in every 10 applications get shares" if lo == hi else f"About {lo} to {hi} in every 10 applications get shares"
+
+
 def _result(category, offered, bid, lot, price, bid_lots, min_lots, assume_mult):
     """One category. bid_lots = the smallest bid in it (what we price the odds for); min_lots = what a lottery
     winner receives."""
@@ -100,6 +120,7 @@ def compute_odds(sub, lot, price, accounts=1):
         if cat == "shareholder" and r["p_low"] is not None:
             r["note"] += " This is a separate draw from Retail: an eligible account can apply in both."
         if r["p_low"] is not None:
+            r["one_in"] = ratio_text(r["p_low"], r["p_high"])
             r["p_accounts_low"] = at_least_one(r["p_low"], accounts)
             r["p_accounts_high"] = at_least_one(r["p_high"], accounts)
             r["accounts"] = accounts

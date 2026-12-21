@@ -13,9 +13,9 @@ from app import db, services
 from alerts import rules as alert_rules
 from collectors import nse
 from collectors.http import shared_client
-from analysis import anchor_job, anchors, checklist, industry, offer, pipeline
-from collectors import listed_price, news as news_feed, peer_prices
-from engines import lender_checks
+from analysis import anchor_job, anchors, checklist, industry, offer, pipeline, progress, queue as analysis_queue
+from collectors import gmp_ipomaster, listed_price, news as news_feed, peer_prices
+from engines import gmp as gmp_engine, lender_checks, pipeline_view
 from engines import backtest, financials, flags as flags_engine, history as hist, industry_demand, odds, planner, report as report_engine, signal, technicals as tech_engine, verdict_backtest
 from pydantic import BaseModel, Field
 
@@ -47,9 +47,11 @@ def refresh_now():
     try:
         conn = db.connect()
         try:
-            return nse.refresh_all(conn)
+            out = nse.refresh_all(conn)
         finally:
             conn.close()
+        gmp_tick()      # the refresh button also reads the GMP page (one request); a failure is logged and never stops the refresh
+        return out
     finally:
         _refresh_lock.release()
 
@@ -138,12 +140,14 @@ def analysis_tick(symbols=None):
             anchors_todo = anchor_job.pending(conn) if anchors.ocr_available() and not symbols else []
             if anchors_todo:
                 sym = anchors_todo[0]
+                progress.set_stage(sym, "anchors")
                 nse.run_logged(conn, "anchors_read", lambda: (1, f"{sym}: {anchor_job.read_one(conn, sym)}"))
+            # work through the waiting issues one after another (never in parallel), up to MAX_PER_TICK per cycle
             todo = symbols or analysis_candidates(conn, services.today_ist())
-            if todo:
-                sym = todo[0]
-                nse.run_logged(conn, "analysis", lambda: (1, f"{sym}: run {pipeline.analyze(conn, shared_client(), sym)}"))
+            for sym in todo[:analysis_queue.MAX_PER_TICK]:
+                nse.run_logged(conn, "analysis", lambda sym=sym: (1, f"{sym}: run {pipeline.analyze(conn, shared_client(), sym)}"))
         finally:
+            progress.clear()
             conn.close()
     finally:
         _analysis_lock.release()
@@ -178,6 +182,23 @@ def peer_price_tick():
         _peer_lock.release()
 
 
+_gmp_lock = threading.Lock()
+
+
+def gmp_tick():
+    """Every hour and on every manual refresh: one request for ipomaster.net's GMP page (it updates daily). Figures are stored as an unofficial, information-only source."""
+    if not _gmp_lock.acquire(blocking=False):
+        return
+    try:
+        conn = db.connect()
+        try:
+            nse.run_logged(conn, "gmp_ipomaster", lambda: (lambda r: (r[0], f"{r[0]} stored" + (f"; skipped: {r[1]}" if r[1] else "")))(gmp_ipomaster.refresh(conn, shared_client())))
+        finally:
+            conn.close()
+    finally:
+        _gmp_lock.release()
+
+
 @asynccontextmanager
 async def lifespan(app):
     sched = None
@@ -190,18 +211,89 @@ async def lifespan(app):
             c.close()
         sched = BackgroundScheduler(timezone="Asia/Kolkata")
         if os.environ.get("IPO_NO_ANALYSIS") != "1":  # heavy PDF work, skipped on small cloud hosts
-            sched.add_job(analysis_tick, "interval", minutes=10, next_run_time=datetime.now(timezone.utc) + timedelta(seconds=45),
+            sched.add_job(analysis_tick, "interval", minutes=analysis_queue.TICK_MINUTES, id="analysis", next_run_time=datetime.now(timezone.utc) + timedelta(seconds=45),
                           max_instances=1, coalesce=True)
         sched.add_job(tick, "interval", minutes=5, next_run_time=datetime.now(timezone.utc), max_instances=1, coalesce=True)
         sched.add_job(peer_price_tick, "interval", minutes=30, next_run_time=datetime.now(timezone.utc) + timedelta(seconds=90), max_instances=1, coalesce=True)
+        sched.add_job(gmp_tick, "interval", hours=1, next_run_time=datetime.now(timezone.utc) + timedelta(seconds=120), max_instances=1, coalesce=True)
         sched.add_job(subscription_tick, "interval", minutes=1, next_run_time=datetime.now(timezone.utc), max_instances=1, coalesce=True)
         sched.start()
+    app.state.sched = sched
     yield
     if sched:
         sched.shutdown(wait=False)
 
 
 app = FastAPI(title="IPO-AI", lifespan=lifespan)
+
+
+@app.get("/api/queue")
+def get_queue(request: Request):
+    """What the analysis is doing now and who is waiting. Shown to users so a wait never looks like a failure."""
+    conn = db.connect()
+    try:
+        sched = getattr(request.app.state, "sched", None)
+        job = sched.get_job("analysis") if sched else None
+        nxt = job.next_run_time if job else None
+        return analysis_queue.build(conn, analysis_candidates(conn, services.today_ist()), nxt, scheduler_on=job is not None)
+    finally:
+        conn.close()
+
+
+def _queue_now(conn, request):
+    sched = getattr(request.app.state, "sched", None)
+    job = sched.get_job("analysis") if sched else None
+    return analysis_queue.build(conn, analysis_candidates(conn, services.today_ist()), job.next_run_time if job else None, scheduler_on=job is not None)
+
+
+def _stages_for(conn, row, queue, today):
+    st = services.status_of(row, today)
+    return st, pipeline_view.build(conn, row, st, services.bidding_state(row), queue, pipeline.CODE_VERSION, pipeline.MAX_ATTEMPTS)
+
+
+@app.get("/api/pipeline")
+def pipeline_list(request: Request):
+    """Every issue still in play (not listed, or listed in the last 10 days) with where its pipeline stands."""
+    conn = db.connect()
+    try:
+        today = services.today_ist()
+        queue = _queue_now(conn, request)
+        horizon = (today - timedelta(days=10)).isoformat()
+        out = []
+        for row in conn.execute("SELECT * FROM ipo WHERE board='mainboard'").fetchall():
+            st = services.status_of(row, today)
+            if st == "listed" and (row["listing_date"] or "") < horizon:
+                continue
+            _, stages = _stages_for(conn, row, queue, today)
+            out.append({"symbol": row["symbol"], "company": row["company"], "status": st, "open_date": row["open_date"], "close_date": row["close_date"],
+                        "overview": pipeline_view.overview(stages), "strip": [{"id": s["id"], "status": s["status"]} for s in stages]})
+        order = {"open": 0, "upcoming": 1, "closed": 2, "listed": 3}
+        out.sort(key=lambda r: (order.get(r["status"], 9), r["open_date"] or ""))
+        return {"ipos": out, "groups": [{"id": g, "title": t} for g, t in pipeline_view.GROUPS],
+                "stage_titles": {c[0]: c[2] for c in pipeline_view.CATALOGUE}, "stage_groups": {c[0]: c[1] for c in pipeline_view.CATALOGUE}, "queue": queue}
+    finally:
+        conn.close()
+
+
+@app.get("/api/pipeline/{symbol}")
+def pipeline_detail(symbol: str, request: Request):
+    conn = db.connect()
+    try:
+        row = conn.execute("SELECT * FROM ipo WHERE symbol=?", (symbol.upper(),)).fetchone()
+        if not row:
+            raise HTTPException(404, "Unknown symbol")
+        today = services.today_ist()
+        queue = _queue_now(conn, request)
+        st, stages = _stages_for(conn, row, queue, today)
+        run = conn.execute("SELECT id, status, code_version, started_at, finished_at, message FROM analysis_run WHERE symbol=? "
+                           "ORDER BY (status IN ('done','empty')) DESC, id DESC LIMIT 1", (row["symbol"],)).fetchone()
+        return {"symbol": row["symbol"], "company": row["company"], "status": st, "open_date": row["open_date"], "close_date": row["close_date"],
+                "listing_date": row["listing_date"], "overview": pipeline_view.overview(stages), "stages": stages,
+                "groups": [{"id": g, "title": t} for g, t in pipeline_view.GROUPS], "queue": queue,
+                "run": dict(run, seconds=pipeline_view._secs(run["started_at"], run["finished_at"])) if run else None,
+                "note": "Built from what is stored; nothing here changes any data. Times are UTC."}
+    finally:
+        conn.close()
 
 
 @app.get("/api/health")
@@ -224,6 +316,9 @@ def list_ipos(tab: str = Query("open", pattern="^(open|upcoming|closed|listed|al
         today = services.today_ist()
         rows = conn.execute("SELECT * FROM ipo WHERE board=?", (board,)).fetchall()
         views = [services.view(r, today) for r in rows]
+        tags = gmp_engine.headlines(conn)
+        for v in views:
+            v["gmp"] = tags.get(v["symbol"])
         if tab != "all":
             views = [v for v in views if v["status"] == tab]
         reverse = tab in ("closed", "listed")
@@ -241,6 +336,7 @@ def get_ipo(symbol: str):
         if not row:
             raise HTTPException(404, "Unknown symbol")
         v = services.view(row, services.today_ist())
+        v["gmp"] = gmp_engine.headlines(conn).get(row["symbol"])
         snaps = {}
         for key in ("source_snapshot_id", "detail_snapshot_id"):
             if row[key]:
@@ -985,9 +1081,77 @@ def analyze_now(symbol: str, request: Request):
     return {"accepted": True}
 
 
+def _is_owner_machine(request: Request):
+    return bool(request.client and request.client.host in ("127.0.0.1", "::1", "testclient"))
+
+
+class GmpEntry(BaseModel):
+    gmp_rs: float = Field(ge=-100000, le=100000)
+    source: str = Field(min_length=1, max_length=60)
+    seen_at: str | None = None            # ISO time the figure was seen; now when omitted
+
+
+@app.get("/api/ipos/{symbol}/gmp")
+def get_gmp(symbol: str, request: Request):
+    """Unofficial grey-market premium readings, information only (engines/gmp.py). Entering them is allowed from the owner's own computer only."""
+    conn = db.connect()
+    try:
+        row = conn.execute("SELECT symbol, price_cap FROM ipo WHERE symbol=?", (symbol.upper(),)).fetchone()
+        if not row:
+            raise HTTPException(404, "Unknown symbol")
+        rows = [dict(r) for r in conn.execute("SELECT id, gmp_rs, source, observed_at FROM gmp_obs WHERE symbol=?", (row["symbol"],))]
+        return dict(gmp_engine.view(rows, row["price_cap"]), symbol=row["symbol"], can_edit=_is_owner_machine(request))
+    finally:
+        conn.close()
+
+
+@app.post("/api/ipos/{symbol}/gmp", status_code=201)
+def add_gmp(symbol: str, entry: GmpEntry, request: Request):
+    if not _is_owner_machine(request):
+        raise HTTPException(403, "Grey-market figures can only be entered from the computer that runs the app")
+    conn = db.connect()
+    try:
+        row = conn.execute("SELECT symbol, price_cap FROM ipo WHERE symbol=?", (symbol.upper(),)).fetchone()
+        if not row:
+            raise HTTPException(404, "Unknown symbol")
+        bad = gmp_engine.check_entry(entry.gmp_rs, row["price_cap"])
+        if bad:
+            raise HTTPException(422, bad)
+        now = datetime.now(timezone.utc)
+        try:
+            seen = datetime.fromisoformat(entry.seen_at) if entry.seen_at else now
+        except ValueError:
+            raise HTTPException(422, "The time must look like 2026-12-21T14:30:00+05:30")
+        if seen.tzinfo is None:
+            seen = seen.replace(tzinfo=services.IST)
+        if seen > now + timedelta(minutes=5):
+            raise HTTPException(422, "The time is in the future")
+        conn.execute("INSERT INTO gmp_obs(symbol, gmp_rs, source, observed_at, entered_at) VALUES(?,?,?,?,?)",
+                     (row["symbol"], entry.gmp_rs, entry.source.strip(), seen.astimezone(timezone.utc).isoformat(timespec="seconds"), now.isoformat(timespec="seconds")))
+        conn.commit()
+        return {"saved": True}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/ipos/{symbol}/gmp/{obs_id}")
+def delete_gmp(symbol: str, obs_id: int, request: Request):
+    if not _is_owner_machine(request):
+        raise HTTPException(403, "Grey-market figures can only be changed from the computer that runs the app")
+    conn = db.connect()
+    try:
+        n = conn.execute("DELETE FROM gmp_obs WHERE id=? AND symbol=?", (obs_id, symbol.upper())).rowcount
+        conn.commit()
+        if not n:
+            raise HTTPException(404, "No such reading")
+        return {"deleted": True}
+    finally:
+        conn.close()
+
+
 @app.post("/api/refresh", status_code=202)
 def refresh(request: Request):
-    if request.client and request.client.host not in ("127.0.0.1", "::1", "testclient"):
+    if not _is_owner_machine(request):
         raise HTTPException(403, "Manual refresh is only allowed from this computer")
     threading.Thread(target=refresh_now, daemon=True).start()
     return {"accepted": True}

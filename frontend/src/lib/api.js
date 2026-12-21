@@ -22,6 +22,11 @@ export function fetchJson(url, { force = false, maxAge = 30000 } = {}) {
   return p
 }
 
+// Re-reads every cached answer for one issue (used when its analysis has just finished, so pages fill in at once).
+export function refreshPrefix(prefix) {
+  for (const url of [...cache.keys()]) if (url.startsWith(prefix)) fetchJson(url, { force: true }).catch(() => {})
+}
+
 export const prefetch = (url) => { fetchJson(url).catch(() => {}) }
 export const peek = (url) => cache.get(url)?.data ?? null
 

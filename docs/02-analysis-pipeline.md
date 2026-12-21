@@ -34,7 +34,7 @@ The house rules that shape all of this (from `CLAUDE.md`):
 ```
 NSE issue detail ──> ipo.rhp_url ──> pipeline.ensure_document  (download zip, take largest PDF, hash, store row in `document`)
                                           │
-                  analysis_tick (every 10 min, 1 issue per tick)
+                  analysis_tick (every 10 min, up to 5 issues per tick, one at a time)
                                           │
                               pipeline.analyze ──> subprocess: python -m analysis.worker <pdf> <work_dir> <company>
                                                               │
@@ -103,6 +103,22 @@ There is no job table. The queue is "ask the database which issues need work", r
    - run status `done` if there is at least one fact, otherwise **`empty`** ("finished, not retried until the code changes, nothing to show");
    - run columns: basis, unit, periods, warnings, pages (where each statement was found), page_count, message (`"<n> facts"`), sector.
 7. Any exception marks the run `failed` (message = type and text, 500 chars) and is re-raised (the scheduler logs it).
+
+### 1.4a Stage timings and the pipeline page (added 18 Dec 2026)
+
+- The worker wraps each reader in `worker._timed(timings, name)` and adds `timings` (seconds, 2 decimals) to `result.json`:
+  `pages` (page text, slowest when the cache is empty: about 150 s for a 700-page prospectus measured on 18 Dec), `locate`, `text_checks`,
+  `risks` (reads fonts, about 70 s), `risk_extra`, `fin_extra`, `statements`, `verify`, `calc`. `ingest` stores them as JSON in `analysis_run.stages_json`
+  (column added by `db._add_columns`; runs made before this date have none, and the page then shows no per-step time for them).
+- `engines/pipeline_view.build` turns stored data into 17 stages in 4 groups (Find the issue, Read the prospectus, Check and score, Follow the market).
+  Every stage is derived, never guessed: calendar (`ipo.first_seen`), details (`detail_fetched_at` plus lot size), prospectus link (`rhp_url`), download
+  (`document` or `download_failure`, with attempts of 3), pages (`analysis_run.page_count`), statements (fact count, periods, page numbers from `pages_json`,
+  partial for a lender or an `empty` run), rule checks (text checks with a colour), risks (how many of 3 readers wrote a row), anchors (`anchor_file`, `anchor_read`,
+  `anchor_investor`), verify (facts found on their page against all facts; unfound figures are listed as a problem and not used), calc (`metric_result` rows),
+  report (latest `verdict_log`), subscription (`subscription_obs`), odds (needs observations, lot size and price band), signal (latest `signal_log`),
+  news (`news_fetch`, `news_item`) and listing (`hist_listing` first-day open against the top of the price band). Stage seconds = the sum of the matching timings
+  (statements = locate + statements; risks = risks + risk_extra + fin_extra). Queue place and ETA come from `analysis/queue.py`.
+- Tests: `tests/test_pipeline_view.py` (waiting with a reason, queued place and ETA, failed download, counts and pages and timings, unverified figures, lender and empty runs, overview focus, the timer).
 
 ### 1.5 Statuses
 

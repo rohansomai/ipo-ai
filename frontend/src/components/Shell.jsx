@@ -1,36 +1,86 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { fetchJson, useApi } from '../lib/api.js'
+import { refreshPrefix, useApi } from '../lib/api.js'
 import { go, hrefIpo } from '../lib/router.js'
 import { cycleTheme, setPalette, toast, usePalette, useToast, useWatchlist } from '../lib/store.js'
 import { BRAND, STATUS, ago, priceBand, timing } from '../lib/util.js'
 import { Avatar, Icon, Logo } from './ui.jsx'
 
-export function LiveStatus() {
-  const { data: h } = useApi('/api/health', { interval: 60000 })
+const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+const MORE = [['history', '#/history', 'Past IPOs', 'calendar'], ['pipeline', '#/pipeline', 'Pipeline', 'bolt'], ['settings', '#/settings', 'Signal settings', 'target']]
+
+// Refresh: always re-reads what the page shows; on the computer that runs the app it also asks the server to fetch from NSE first
+// (the server allows that only from its own machine, so a phone just reloads the latest stored data).
+function useRefresh() {
   const [busy, setBusy] = useState(false)
-  if (!h) return null
-  const cal = h.collectors.calendar
-  const stale = h.calendar_stale
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
-  const refresh = () => {
+  const run = () => {
+    if (busy) return
     setBusy(true)
-    fetch('/api/refresh', { method: 'POST' })
-      .then(() => new Promise((r) => setTimeout(r, 15000)))
-      .then(() => { fetchJson('/api/health', { force: true }); fetchJson('/api/ipos?tab=all', { force: true }) })
-      .finally(() => setBusy(false))
+    const kick = LOCAL ? fetch('/api/refresh', { method: 'POST' }).then(() => new Promise((r) => setTimeout(r, 15000))) : Promise.resolve()
+    kick.catch(() => {}).then(() => refreshPrefix('/api/')).then(() => new Promise((r) => setTimeout(r, 600)))
+      .finally(() => { setBusy(false); toast('Showing the latest data') })
   }
-  const text = stale ? `Data may be stale · updated ${ago(cal.age_minutes)}` : `Live · updated ${ago(cal.age_minutes)}`
-  const Tag = local ? 'button' : 'span'
+  return [busy, run]
+}
+
+export function RefreshButton({ busy, onClick }) {
   return (
-    <Tag className={'live' + (stale ? ' stale' : '')} onClick={local ? refresh : undefined} title={local ? 'Click to refresh now' : 'Data from NSE'}>
-      <i className="live-dot" />
-      <span>{busy ? 'Refreshing…' : text}</span>
-    </Tag>
+    <button className={'icon-btn refresh' + (busy ? ' spin' : '')} onClick={onClick} disabled={busy} aria-label={busy ? 'Refreshing' : 'Refresh data'}
+      title={LOCAL ? 'Fetch the latest from NSE and reload' : 'Reload the latest data'}>
+      <Icon name="refresh" size={17} />
+    </button>
+  )
+}
+
+// One quiet chip for "is the data fresh" and "is the app reading a prospectus": the dot says it, the words appear when there is room.
+export function StatusChip() {
+  const { data: h } = useApi('/api/health', { interval: 60000 })
+  const { data: q } = useApi('/api/queue', { interval: 10000 })
+  if (!h) return null
+  const stale = h.calendar_stale
+  const working = q && q.scheduler_on && (q.running || q.anchor_reading || q.queued.length)
+  const text = working
+    ? `${q.running ? `Analysing ${q.running.company}` : q.anchor_reading ? `Reading anchors: ${q.anchor_reading.company}` : 'Analysis queued'}${q.queued.length ? ` · ${q.queued.length} waiting` : ''}`
+    : stale ? `Data may be stale · updated ${ago(h.collectors.calendar.age_minutes)}` : `Live · updated ${ago(h.collectors.calendar.age_minutes)}`
+  return (
+    <a href="#/pipeline" className={'live' + (stale && !working ? ' stale' : '') + (working ? ' analysing' : '')} title={`${text}. Open the pipeline to see what the app is doing.`}>
+      <i className="live-dot" /><span>{text}</span>
+    </a>
+  )
+}
+
+// "More" holds the pages you open less often. Under the top links on a computer, above the tab bar on a phone.
+function MoreMenu({ route, up = false, tab = false }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef(null)
+  const here = MORE.some(([page]) => page === route.page)
+  useEffect(() => { setOpen(false) }, [route.page])
+  useEffect(() => {
+    if (!open) return undefined
+    const away = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false) }
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc) }
+  }, [open])
+  return (
+    <div className={'navmore' + (tab ? ' more-tab' : '')} ref={box}>
+      <button className={(tab ? 'more-btn' : 'nav-link more-btn') + (here ? ' on' : '')} aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>
+        {tab ? <><span className="bn-ico"><Icon name="more" size={22} /></span><span>More</span></> : <>More <Icon name="chevron" size={14} className="more-chev" /></>}
+      </button>
+      {open && (
+        <div className={'more-pop' + (up ? ' up' : '')} role="menu">
+          {MORE.map(([page, href, label, icon]) => (
+            <a key={page} href={href} role="menuitem" className={route.page === page ? 'on' : ''}><Icon name={icon} size={17} /> {label}</a>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
 export function TopBar({ route }) {
   const watch = useWatchlist()
+  const [busy, refresh] = useRefresh()
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 8)
@@ -54,12 +104,13 @@ export function TopBar({ route }) {
           {link('watchlist', '#/watchlist', 'Watchlist', watch.length > 0 && <span className="nav-n">{watch.length}</span>)}
           {link('plan', '#/plan', 'Plan my money')}
           {link('applications', '#/applications', 'My applications')}
-          {link('history', '#/history', 'Past IPOs')}
+          <MoreMenu route={route} />
         </nav>
         <div className="topbar-r">
-          <LiveStatus />
-          <button className="search-btn" onClick={() => setPalette(true)} aria-label="Search IPOs">
-            <Icon name="search" size={16} /> <span>Search</span> <kbd>Ctrl K</kbd>
+          <StatusChip />
+          <RefreshButton busy={busy} onClick={refresh} />
+          <button className="icon-btn" onClick={() => setPalette(true)} aria-label="Search IPOs" title="Search (Ctrl K)">
+            <Icon name="search" size={18} />
           </button>
           <button className="icon-btn" onClick={cycleTheme} aria-label="Toggle dark mode">
             <Icon name="moon" className="show-light" /><Icon name="sun" className="show-dark" />
@@ -74,7 +125,7 @@ export function BottomNav({ route }) {
   const watch = useWatchlist()
   const items = [
     ['home', '#/', 'Discover', 'chart'], ['watchlist', '#/watchlist', 'Watchlist', 'star'], ['plan', '#/plan', 'Plan', 'target'],
-    ['applications', '#/applications', 'Applied', 'file'], ['history', '#/history', 'Past IPOs', 'calendar'],
+    ['applications', '#/applications', 'Applied', 'file'],
   ]
   return (
     <nav className="bottomnav" aria-label="Main">
@@ -84,6 +135,7 @@ export function BottomNav({ route }) {
           <span>{label}</span>
         </a>
       ))}
+      <MoreMenu route={route} up tab />
     </nav>
   )
 }
@@ -99,7 +151,7 @@ export function Footer() {
         <div className="foot-cols">
           <div><b>Explore</b><a href="#/">Discover IPOs</a><a href="#/watchlist">Watchlist</a><a href="#/history">Past IPOs and listings</a></div>
           <div><b>Your money</b><a href="#/plan">Plan my money</a><a href="#/applications">My applications</a><a href="#/settings">Signal settings</a></div>
-          <div><b>Data</b><span>Source: NSE public data</span><span>Prospectus figures quote their page</span><span>No grey-market premium, by design</span></div>
+          <div><b>Data</b><span>Source: NSE public data</span><span>Prospectus figures quote their page</span><span>Grey-market premium: unofficial, information only</span></div>
         </div>
       </div>
       <div className="wrap foot-legal">

@@ -13,6 +13,7 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from analysis import progress
 from app.db import DATA
 from collectors.http import FetchError
 from collectors.nse import REFERER, now_iso
@@ -171,14 +172,15 @@ def ingest(conn, run_id, result):
         # a run that read no figures is 'empty': finished (not retried until the code changes) but nothing to show
         status = "done" if result["facts"] else "empty"
         conn.execute("UPDATE analysis_run SET status=?, finished_at=?, basis=?, unit=?, periods_json=?, warnings_json=?, "
-                     "pages_json=?, page_count=?, message=?, sector=? WHERE id=?",
+                     "pages_json=?, page_count=?, message=?, sector=?, stages_json=? WHERE id=?",
                      (status, now_iso(), json.dumps(result.get("basis")), result.get("unit"), json.dumps(result.get("periods")),
                       json.dumps(result.get("warnings")), json.dumps(result.get("pages")), result.get("page_count"),
-                      f"{len(result['facts'])} facts", result.get("sector") or "general", run_id))
+                      f"{len(result['facts'])} facts", result.get("sector") or "general", json.dumps(result.get("timings") or {}), run_id))
 
 
 def analyze(conn, client, symbol, runner=None):
     """Download if needed, analyse, store. Returns the run id. Raises on failure after recording it."""
+    progress.set_stage(symbol, "downloading")
     doc = ensure_document(conn, client, symbol)
     finished = conn.execute("SELECT id FROM analysis_run WHERE document_id=? AND code_version=? AND status IN ('done','empty') "
                             "ORDER BY id DESC LIMIT 1", (doc["id"], CODE_VERSION)).fetchone()
@@ -191,7 +193,9 @@ def analyze(conn, client, symbol, runner=None):
     conn.commit()
     try:
         work = issue_dir(symbol) / "work" / f"doc{doc['id']}"        # one page-text cache per document
+        progress.set_stage(symbol, "reading")
         result = run_worker(doc["path"], work, company, runner)
+        progress.set_stage(symbol, "saving")
         ingest(conn, run_id, result)
     except Exception as e:                                      # noqa: BLE001 - recorded, shown on the dashboard
         conn.execute("UPDATE analysis_run SET status='failed', message=?, finished_at=? WHERE id=?",

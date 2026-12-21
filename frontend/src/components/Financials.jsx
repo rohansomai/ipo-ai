@@ -1,6 +1,7 @@
 import { ErrorBox, Skeleton, Tip } from './ui.jsx'
 import { SplitBar } from './Report.jsx'
 import { useApi } from '../lib/api.js'
+import AnalysisWait from './AnalysisWait.jsx'
 import { GLOSSARY } from '../glossary.js'
 import { istTime } from '../lib/util.js'
 
@@ -485,7 +486,7 @@ export function FinancialsBlock({ symbol, onHealth }) {
   const { data: f, error, retry } = useApi(`/api/ipos/${symbol}/financials`)
   if (error && !f) return <ErrorBox onRetry={retry} />
   if (!f) return <Skeleton h={360} />
-  if (!f.available) return <p className="muted">{f.reason}</p>
+  if (!f.available) return <AnalysisWait symbol={symbol} reason={f.reason} />
   const s = f.statements
   const latest = s.latest_year
   const row = (k) => s.groups.flatMap((g) => g.rows).find((r) => r.key === k)
@@ -544,7 +545,7 @@ export function ValuationBlock({ symbol }) {
   const { data: f, error, retry } = useApi(`/api/ipos/${symbol}/financials`)
   if (error && !f) return <ErrorBox onRetry={retry} />
   if (!f) return <Skeleton h={150} />
-  if (!f.available) return <p className="muted">{f.reason}</p>
+  if (!f.available) return <AnalysisWait symbol={symbol} reason={f.reason} />
   return <Valuation v={f.valuation} industry={f.industry} demand={f.industry_demand} />
 }
 

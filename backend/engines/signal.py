@@ -6,7 +6,7 @@ Not investment advice: the output says which of the user's rules a company meets
 Rules from the plan that this engine cannot apply yet, and says so in `not_checked`:
   - market trend (Nifty 5/20-day, average listing return of recent IPOs): needs the history data of Phase 4
   - valuation against peers: needs the peer P/E data, not collected
-GMP (grey market premium) is never used.
+GMP (grey market premium) is never an input here. It is shown as an unofficial, information-only panel (engines/gmp.py).
 """
 import json
 from pathlib import Path
